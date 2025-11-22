@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sanjai — Voice Interview Bot (Single-file)</title>
+
+<style>
+  /* Simple polished styling (keeps your previous design) */
+  :root{--bg:#f6f8fb;--card:#fff;--muted:#6b7280;--accent:#0f9d58;--accent-2:#def6e8}
+  body{margin:0;font-family:Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:#0b1220}
+  .wrap{max-width:1100px;margin:22px auto;padding:16px;display:flex;gap:18px}
+  .left{flex:1;background:var(--card);padding:20px;border-radius:12px;border:1px solid #e6eef6}
+  .right{width:360px;background:var(--card);padding:18px;border-radius:12px;border:1px solid #e6eef6}
+  .agent-header{display:flex;gap:12px;align-items:center}
+  .avatar{width:56px;height:56px;border-radius:12px;background:#dbeef6;display:flex;align-items:center;justify-content:center;font-weight:800;color:#0f2b3b}
+  h1{font-size:18px;margin:0}
+  .mode{font-size:13px;color:var(--muted);margin-top:3px}
+  .wave{display:flex;gap:6px;align-items:end;height:40px;margin:14px auto;width:60%;justify-content:center}
+  .wave .bar{width:8px;height:10px;background:#cfeee2;border-radius:4px;animation:wave 1s infinite ease-in-out}
+  .wave .bar:nth-child(2){animation-delay:0.12s}
+  .wave .bar:nth-child(3){animation-delay:0.24s}
+  .wave .bar:nth-child(4){animation-delay:0.36s}
+  .wave .bar:nth-child(5){animation-delay:0.48s}
+  @keyframes wave{0%{transform:scaleY(.5)}50%{transform:scaleY(1.8)}100%{transform:scaleY(.6)}}
+  .mic-btn{width:96px;height:96px;border-radius:999px;border:none;background:var(--accent);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:18px;cursor:pointer;box-shadow:0 8px 20px rgba(15,157,88,0.18)}
+  .mic-wrap{text-align:center}
+  .you-said{margin-top:12px;font-weight:600;color:#333}
+  textarea#botReply{width:100%;min-height:120px;border-radius:8px;border:1px dashed #e6eee0;padding:12px;background:#f8fdf8;color:#083;resize:vertical}
+  .controls{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+  button{cursor:pointer;padding:8px 12px;border-radius:8px;border:1px solid #e6eef6;background:#fff}
+  .btn-primary{background:#008cff;color:#fff;border:none}
+  .btn-danger{background:#ff5b5b;color:#fff;border:none}
+  .toggle{background:#eef3ff}
+  .small{font-size:13px;color:var(--muted)}
+  .history{max-height:540px;overflow:auto;padding-right:8px}
+  .history .item{margin-bottom:12px}
+  .bubble-user{background:#fff;border:1px solid #e6e9ee;padding:10px 14px;border-radius:14px;max-width:78%;margin-left:auto;font-size:14px}
+  .bubble-bot{background:#eaf9ef;padding:10px 14px;border-radius:14px;max-width:78%;font-size:14px}
+  .suggested{margin-top:18px}
+  .sugg-btn{display:block;width:100%;text-align:left;padding:9px;border-radius:8px;background:#f6f6f6;border:1px solid #eee;margin-bottom:8px}
+  .key-row{display:flex;gap:8px;align-items:center;margin-top:12px}
+  input.key{flex:1;padding:8px;border-radius:6px;border:1px solid #ddd}
+  .note{font-size:13px;color:#8a8f96;margin-top:8px}
+  footer{margin-top:18px;font-size:13px;color:var(--muted)}
+  .topline{display:flex;justify-content:space-between;align-items:center}
+  .badge{background:#fbe9e9;color:#7a1111;padding:6px 8px;border-radius:8px;font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <!-- LEFT: Voice UI -->
+  <div class="left">
+    <div class="topline">
+      <div class="agent-header">
+        <div class="avatar">SKB</div>
+        <div>
+          <h1>Sanjai — Voice Agent</h1>
+          <div class="mode small">Mode: <span id="modeText">warm</span></div>
+        </div>
+      </div>
+
+      <div style="text-align:right">
+        <button id="clearAll" title="Clear conversation">Clear</button>
+      </div>
+    </div>
+
+    <div class="wave" aria-hidden="true">
+      <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+    </div>
+
+    <div class="mic-wrap">
+      <button id="micBtn" class="mic-btn" title="Start/Stop recording">🎤</button>
+    </div>
+
+    <div class="you-said" id="youSaid">You said:</div>
+    <div id="lastTranscript" class="small" style="margin-top:6px;color:#333">—</div>
+
+    <div style="margin-top:12px">
+      <textarea id="botReply" readonly placeholder="Bot response will appear here..."></textarea>
+    </div>
+
+    <div class="controls">
+      <button id="speakBtn" class="btn-primary">Speak</button>
+      <button id="stopSpeakBtn" class="btn-danger" disabled>Stop Speaking</button>
+      <button id="autoSpeakBtn" class="toggle">Auto-speak: On</button>
+      <button id="chimeBtn" class="toggle">Chime: On</button>
+    </div>
+
+    <div class="note">Resume reference: <code id="resumeUrl">/mnt/data/Sanjai Kanna B C.pdf</code></div>
+
+    <footer>
+      <div class="small">This single-file app calls Gemini API directly from your browser. Your API key will be used client-side.</div>
+    </footer>
+  </div>
+
+  <!-- RIGHT: History + Key + Suggestions -->
+  <div class="right">
+    <h3>Conversation History</h3>
+    <div class="history" id="history"></div>
+
+    <div style="margin-top:12px">
+      <div style="font-weight:600;margin-bottom:6px">Paste Gemini API key (client-side only)</div>
+      <div class="key-row">
+        <input id="apiKey" class="key" type="password" placeholder="Paste API key here (will be used in browser)">
+        <button id="saveKey">Save Key</button>
+      </div>
+      <div class="note" id="keyNote">Key stored in memory until you refresh the page.</div>
+    </div>
+
+    <div class="suggested">
+      <h4 style="margin-top:12px">Suggested</h4>
+      <button class="sugg-btn">Tell me about your background</button>
+      <button class="sugg-btn">What is your #1 superpower?</button>
+      <button class="sugg-btn">Top 3 growth areas</button>
+      <button class="sugg-btn">How do you push your boundaries?</button>
+      <button class="sugg-btn">What misconception do your coworkers have?</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+  Single-file voice bot: client-only mode.
+  IMPORTANT SECURITY NOTE:
+  - With this single-file approach your API key is used directly in the browser.
+  - Anyone with access to network logs or the page can see the key.
+  Use this only for quick testing/submission where you control access.
+*/
+
+/* ------------- Configuration ------------- */
+
+// Resume path you asked to include (local path uploaded earlier)
+// (Per your instruction: we include this local path — you'll later map/replace with a public URL if desired)
+const resumeUrl = "/mnt/data/Sanjai Kanna B C.pdf";
+document.getElementById("resumeUrl").textContent = resumeUrl;
+
+// Voice-optimized profile (concise, from your resume)
+const SANJAI_PROFILE = `Sanjai Kanna B C is a data-driven analyst with experience in financial analytics, data cleaning, EDA, forecasting, automation, and dashboard development. Skilled in Python (Pandas, NumPy, Matplotlib), SQL, MySQL, Power BI, Excel, and Tableau. Additional skills include HTML, CSS, JavaScript, GitHub, and Tally ERP.
+
+Internship Experience:
+1. Equity Research & Operations Intern — Absolute Broking Pvt Ltd:
+   Financial statement analysis, ratio interpretation, KYC onboarding, and finance dashboards.
+
+2. Data Operations & Analysis Intern — Antontech Pvt Ltd:
+   Processed invoices in Tally ERP, built Power BI dashboards for stock & sports analytics, and automated reporting.
+
+Strengths: analytical thinking, structured work style, rapid learning, communication, interest in scalable automation and predictive analytics.
+`;
+
+// Gemini endpoint - client-side usage (you will paste key into UI)
+function geminiEndpoint(apiKey) {
+  // Using gemini-2.5-flash-lite (works well for conversational assistant)
+  return `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
+}
+
+/* ------------- UI elements ------------- */
+const micBtn = document.getElementById("micBtn");
+const lastTranscript = document.getElementById("lastTranscript");
+const botReplyEl = document.getElementById("botReply");
+const historyEl = document.getElementById("history");
+const speakBtn = document.getElementById("speakBtn");
+const stopSpeakBtn = document.getElementById("stopSpeakBtn");
+const autoSpeakBtn = document.getElementById("autoSpeakBtn");
+const chimeBtn = document.getElementById("chimeBtn");
+const apiKeyInput = document.getElementById("apiKey");
+const saveKeyBtn = document.getElementById("saveKey");
+const modeText = document.getElementById("modeText");
+const clearAllBtn = document.getElementById("clearAll");
+
+let savedApiKey = null;            // stored in memory only
+let autoSpeak = true;
+let chimeOn = true;
+let currentUtterance = null;
+
+/* ------------- Speech recognition setup ------------- */
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition;
+if (SpeechRecognition) {
+  recognition = new SpeechRecognition();
+  recognition.lang = "en-IN";
+  recognition.interimResults = false;
+  recognition.continuous = false;
+
+  recognition.onresult = (ev) => {
+    const text = ev.results[0][0].transcript.trim();
+    handleUserText(text);
+  };
+
+  recognition.onerror = (e) => {
+    console.warn("Recognition error", e);
+    showTransient("Recognition error: " + (e.error || "unknown"));
+  };
+
+  recognition.onend = () => {
+    micBtn.style.transform = "";
+  };
+} else {
+  alert("SpeechRecognition not supported in this browser. Use Chrome/Edge for best results.");
+}
+
+/* ------------- Mic button ------------- */
+micBtn.addEventListener("click", () => {
+  if (!recognition) return;
+  // start recognition
+  try {
+    recognition.start();
+    micBtn.style.transform = "scale(0.96)";
+    lastTranscript.textContent = "Listening…";
+  } catch (e) {
+    console.warn(e);
+  }
+});
+
+/* ------------- Save API key (memory only) ------------- */
+saveKeyBtn.addEventListener("click", () => {
+  const v = apiKeyInput.value.trim();
+  if (!v) return alert("Paste your Gemini API key first.");
+  savedApiKey = v;
+  apiKeyInput.value = "";
+  apiKeyInput.placeholder = "Key saved in memory";
+  showTransient("API key saved in memory for this session.");
+});
+
+/* ------------- Suggestions ------------- */
+document.querySelectorAll(".sugg-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const q = btn.textContent.trim();
+    handleUserText(q);
+  });
+});
+
+/* ------------- Clear history ------------- */
+clearAllBtn.addEventListener("click", () => {
+  historyEl.innerHTML = "";
+  botReplyEl.value = "";
+  lastTranscript.textContent = "—";
+});
+
+/* ------------- Auto-speak & Chime toggles ------------- */
+autoSpeakBtn.addEventListener("click", () => {
+  autoSpeak = !autoSpeak;
+  autoSpeakBtn.textContent = `Auto-speak: ${autoSpeak ? "On" : "Off"}`;
+});
+chimeBtn.addEventListener("click", () => {
+  chimeOn = !chimeOn;
+  chimeBtn.textContent = `Chime: ${chimeOn ? "On" : "Off"}`;
+});
+
+/* ------------- Speak & Stop ------------- */
+speakBtn.addEventListener("click", () => speakText(botReplyEl.value));
+stopSpeakBtn.addEventListener("click", () => {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  stopSpeakBtn.disabled = true;
+});
+
+/* ------------- Main handler: user text -> call LLM -> show & speak ------------- */
+async function handleUserText(userText) {
+  lastTranscript.textContent = userText;
+  appendHistory("You", userText, "user");
+
+  // build prompt + decide mode
+  const mode = detectMode(userText);
+  modeText.textContent = mode;
+
+  // Build content for Gemini: profile + voice rules + user input
+  const systemBlock = `
+${SANJAI_PROFILE}
+
+VOICE MODE: ${mode}
+Respond as a short, spoken answer suitable for listening.
+If long, provide a 1-2 sentence summary first and ask if user wants details.
+Use natural pauses and simple sentences.
+`;
+
+  botReplyEl.value = "Thinking…";
+  let reply = "";
+
+  try {
+    const k = savedApiKey;
+    if (!k) throw new Error("Missing API key. Paste it on the right and Save Key.");
+
+    const endpoint = geminiEndpoint(k);
+    const body = {
+      // Correct structure for Gemini Flash-Lite
+      contents: [
+        {
+          parts: [
+            { text: systemBlock },
+            { text: "User: " + userText }
+          ]
+        }
+      ],
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: 300
+      }
+    };
+
+    // call Gemini (client-side)
+    const r = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+
+    if (!r.ok) {
+      const errText = await r.text();
+      console.error("Gemini error", r.status, errText);
+      throw new Error("LLM request failed: " + r.status);
+    }
+
+    const data = await r.json();
+    // extract text robustly
+    reply = extractTextFromGemini(data) || "I didn't catch that. Could you repeat it?";
+
+  } catch (err) {
+    console.error(err);
+    reply = "Error: " + (err.message || err.toString());
+  }
+
+  botReplyEl.value = reply;
+  appendHistory("Sanjai", reply, "bot");
+
+  // chime + speak
+  if (chimeOn) playChime();
+  if (autoSpeak && !reply.startsWith("Error:")) {
+    setTimeout(() => speakText(reply), 150);
+  }
+}
+
+/* ------------- Helper: extract text from Gemini response ------------- */
+function extractTextFromGemini(resp) {
+  try {
+    if (!resp) return null;
+    if (resp.candidates && resp.candidates.length) {
+      const parts = resp.candidates[0].content?.parts || [];
+      return parts.map(p => p.text || "").join(" ").trim();
+    }
+    if (resp.outputs && resp.outputs.length) {
+      const parts = resp.outputs[0].content || [];
+      return parts.map(p => p.text || "").join(" ").trim();
+    }
+    if (resp.message && resp.message.content) {
+      return resp.message.content.map(c => c.text || "").join(" ").trim();
+    }
+    return JSON.stringify(resp).slice(0, 1000);
+  } catch (e) {
+    return null;
+  }
+}
+
+/* ------------- TTS ------------- */
+function speakText(text) {
+  if (!text) return;
+  if (!window.speechSynthesis) return alert("SpeechSynthesis not supported.");
+
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  u.rate = 1.0;
+  u.pitch = 1.0;
+  currentUtterance = u;
+  stopSpeakBtn.disabled = false;
+
+  u.onend = () => { stopSpeakBtn.disabled = true; };
+  u.onerror = () => { stopSpeakBtn.disabled = true; };
+
+  window.speechSynthesis.speak(u);
+}
+
+/* ------------- Small chime sound (generated) ------------- */
+function playChime() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "sine";
+    o.frequency.value = 880;
+    g.gain.value = 0.0001;
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.05, ctx.currentTime + 0.01);
+    setTimeout(()=> {
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.08);
+      o.stop(ctx.currentTime + 0.1);
+      ctx.close();
+    }, 120);
+  } catch(e) { /* ignore */ }
+}
+
+/* ------------- Append to conversation history ------------- */
+function appendHistory(who, text, role) {
+  const wrap = document.createElement("div");
+  wrap.className = "item";
+  const bubble = document.createElement("div");
+  bubble.className = role === "user" ? "bubble-user" : "bubble-bot";
+  bubble.innerHTML = `<strong style="display:block;margin-bottom:6px">${who}</strong>` + escapeHtml(text);
+  wrap.appendChild(bubble);
+  historyEl.appendChild(wrap);
+  historyEl.scrollTop = historyEl.scrollHeight;
+}
+
+/* ------------- Mode detection heuristics ------------- */
+function detectMode(text) {
+  const t = (text || "").toLowerCase();
+  if (/\bslow\b|\bcalm\b/.test(t)) return "slow";
+  if (/\benergi|\bexcite|\bmotivat/.test(t)) return "energetic";
+  if (/\bhow are you\b|\bbackground\b|\blife story\b/.test(t)) return "relaxed";
+  if ((t.split(/\s+/).length || 0) > 25) return "slow";
+  return "warm";
+}
+
+/* ------------- Utilities ------------- */
+function escapeHtml(s) {
+  return String(s || "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'", "&#039;").replaceAll("\n","<br>");
+}
+function showTransient(msg, t=2200) {
+  const el = document.createElement("div");
+  el.style.position="fixed";el.style.left="50%";el.style.transform="translateX(-50%)";
+  el.style.bottom="22px";el.style.padding="10px 14px";el.style.background="#111";el.style.color="#fff";el.style.borderRadius="8px";
+  document.body.appendChild(el);el.textContent=msg;
+  setTimeout(()=>el.remove(),t);
+}
+
+/* ------------- Robust fetch helper (used for testing) ------------- */
+async function testEndpoint() {
+  if (!savedApiKey) return showTransient("Save your API key first.");
+  try {
+    // quick test
+    const r = await fetch(geminiEndpoint(savedApiKey), { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({contents:[{parts:[{text:"Hello"}]}], generationConfig:{temperature:0.2,maxOutputTokens:8}}) });
+    if (!r.ok) { const txt = await r.text(); console.error(txt); showTransient("Test failed: " + r.status); }
+    else showTransient("API key valid (test succeeded).");
+  } catch(e) { console.error(e); showTransient("Fetch error: " + e.message); }
+}
+
+/* ------------- Minimal detection for direct "Enter key -> send" (if you build that later) ------------- */
+/* Not necessary now - all interactions start from mic or suggested buttons */
+
+/* ------------- Initial setup ------------- */
+// Pre-fill apiKey placeholder to remind the user
+apiKeyInput.placeholder = "Paste Gemini API key and click Save Key";
+
+// Optional: allow Enter key to save the API key quickly
+apiKeyInput.addEventListener("keydown", (e)=> { if (e.key === "Enter") { e.preventDefault(); saveKeyBtn.click(); } });
+
+// Expose a debug test on double-click mic (developer convenience)
+micBtn.addEventListener("dblclick", async () => { await testEndpoint(); });
+
+</script>
+</body>
+</html>
